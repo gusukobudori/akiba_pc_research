@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>アキバ購入判定</title>
+<style>
+:root{--ok:#15803d;--ng:#b91c1c;--unk:#64748b;--warn:#b45309;--info:#1d4ed8;--bg:#eef0ee;--ink:#14201a}
+*{-webkit-tap-highlight-color:transparent}
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--ink);padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+#head{position:sticky;top:0;z-index:5;padding:calc(8px + env(safe-area-inset-top,0px)) 14px 8px;color:#fff}
+.v-ng{background:var(--ng)}.v-hold{background:#475569}.v-cond{background:var(--warn)}.v-ok{background:var(--ok)}
+#head .big{font-size:24px;font-weight:800;letter-spacing:.04em}#head small{font-size:13px;font-weight:500}
+#head .sub{font-size:13px}
+main{padding:12px}
+h2{font-size:15px;margin:2px 2px 10px;color:#334}
+.card{background:#fff;border-radius:10px;padding:12px;margin-bottom:10px;border:1px solid #d5dad6}
+.lab{font-weight:700;margin-bottom:6px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{flex:1 1 auto;min-height:48px;padding:6px 10px;border:2px solid #c4cbc6;border-radius:8px;background:#fff;color:var(--ink);font:inherit;font-size:15px}
+.seg button.on{color:#fff}
+.seg button.on.ok{background:var(--ok);border-color:var(--ok)}
+.seg button.on.ng{background:var(--ng);border-color:var(--ng)}
+.seg button.on.unk{background:var(--unk);border-color:var(--unk)}
+.seg button.on.warn{background:var(--warn);border-color:var(--warn)}
+.seg button.on.info{background:var(--info);border-color:var(--info)}
+input[type=text],input[type=number]{width:100%;box-sizing:border-box;min-height:48px;font:inherit;font-size:18px;padding:6px 10px;border:2px solid #c4cbc6;border-radius:8px}
+textarea{width:100%;box-sizing:border-box;min-height:140px;font:inherit;font-size:14px;border:2px solid #c4cbc6;border-radius:8px;padding:8px}
+.band{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;border-radius:8px;padding:8px 10px;margin-bottom:10px;font-weight:700;font-size:14px}
+.band.y{background:#fef3c7;color:#78350f;border-color:#fcd34d}
+.ln{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
+.ln.t{border-top:2px solid var(--ink);margin-top:4px;padding-top:6px;font-weight:800;font-size:18px}
+.pd{font-size:12.5px;color:#5b6660;margin:-2px 0 8px;line-height:1.45}
+.dim{color:#5b6660;font-size:13px}
+.tag{font-size:12px;background:#e2e8f0;border-radius:6px;padding:1px 7px;white-space:nowrap}
+.btn{min-height:48px;padding:8px 14px;border-radius:8px;border:2px solid var(--ink);background:#fff;font:inherit;font-weight:700;margin:4px 6px 4px 0}
+.btn.p{background:var(--ink);color:#fff}.btn.d{border-color:var(--ng);color:var(--ng)}.btn:disabled{opacity:.4}
+.chip{display:inline-block;color:#fff;border-radius:6px;padding:0 8px;font-weight:700;font-size:14px}
+.chip.ng{background:var(--ng)}.chip.hold{background:#475569}.chip.cond{background:var(--warn)}.chip.ok{background:var(--ok)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #c4cbc6;padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;min-height:56px;border:0;background:none;font:inherit;font-size:13px;color:#445}
+nav button.on{font-weight:800;color:var(--ink);box-shadow:inset 0 3px 0 var(--ink)}
+.set{display:grid;grid-template-columns:1fr 110px;gap:6px;align-items:center;margin-bottom:6px}
+.set input{min-height:44px;font-size:16px;text-align:right}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#111;color:#fff;padding:8px 16px;border-radius:20px;display:none;z-index:9}
+</style></head><body>
+<div id="head"></div><main id="main"></main>
+<nav id="nav"></nav><div id="toast"></div>
+<script>
+var K='akiba_hantei_v1',P0={ssd:2500,ram:3500,ac:2500,cab:500,conv:1000,mon:12000,chg:2000,limit:25000};
+var SHOPS=['ショップインバース秋葉原1号店','Rガーデン','PC SHOP icon','秋葉原最終処分場。','ジャンクコンフル秋葉原店','じゃんぱら秋葉原','イオシス アキバ路地裏ジャンク店','PCコンフル秋葉原','その他'],MAXC=10;
+var UN=['未確認','unk'],T=0,D={c:[],i:0},P=JSON.parse(JSON.stringify(P0)),LS=true;
+var F={
+cpu:{l:'CPU',d:"第4世代以降のCore i系が対象。末尾にTがない4コア（i5-4570等）が最優先。T付きは省電力版で2コアのことが多く、同時処理は少し不利",t:'req',o:[['i5-4570','ok'],['i5-4590','ok'],['i5-6500','ok'],['i5-4570T','warn'],['i3系','warn'],['それ以外・対象外','ng'],['CPUなし','ng'],UN]},
+case:{l:'筐体',d:"どちらもデスクトップ。SFF＝約8.4Lのスリム型（電源内蔵）。Tiny/Micro/DM＝約1Lの小型（外付けACアダプター駆動）。ノートPCは本アプリの対象外",o:[['SFF','info'],['Tiny/Micro/DM','info'],UN]},
+video:{l:'映像出力',d:"タッチモニター接続用。HDMI直が一番簡単。DPのみは変換ケーブル（約1,000円）で対応可。VGAのみは対象外",t:'req',o:[['HDMIあり','ok'],['DPのみ','ok'],['VGAのみ','ng'],UN]},
+power:{l:'電源',d:"SFFは電源内蔵なので普通の電源ケーブルでOK。Tiny/Micro/DMはノートPCと同じ外付けACアダプターが必要。筐体と合っていない付属品は『両方なし』として扱う",t:'req',o:[['電源ケーブル付','ok'],['AC付','ok'],['両方なし','warn'],UN]},
+storage:{l:'ストレージ',d:"起動ドライブ用。SSDありが理想。HDDありでも使えるが遅くて音も出るので、後でSSD換装（約2,500円）が無難。なしの場合はSSD代を総額に加算",t:'req',o:[['SSDあり','ok'],['HDDあり','warn'],['SSDなし','warn'],UN]},
+mem:{l:'メモリ',d:"容量が評価の中心。16GBあるとLLM＋音響＋画面表示でも余裕が出る。増設する場合は規格（DDR3/DDR4）と形状（SFF＝DIMM／Tiny＝SO-DIMM）が本体と合うものを買う",t:'rec',o:[['4GB','warn'],['8GB','warn'],['16GB','ok'],['不明','unk']]},
+boot:{l:'通電・起動',d:"電源を入れてメーカー画面〜BIOS画面まで安定して進むか。ループ・エラー＝起動と再起動を繰り返す／エラー表示で止まる／画面が出ない、等の状態。その個体は見送る",t:'req',o:[['起動OK','ok'],['ループ・エラー','ng'],UN]},
+bios:{l:'BIOSロック',d:"電源ON直後に F1／F2／Del キー等で設定画面（BIOS）に入れるか。パスワード入力画面が出たらロック個体。起動順序を変えられずLinuxを入れられないので即見送り。店員さんに確認してもらう",t:'req',o:[['なし','ok'],['あり','ng'],UN]},
+bootchg:{l:'Boot変更・Secure Boot',d:"Boot変更＝起動する順番をUSBメモリ優先に変えること。Secure Boot＝未署名の起動を止める機能で、Linuxのインストールには無効化が必要なことが多い。どちらもBIOS設定画面で変更できるかを見る",t:'req',o:[['変更可','ok'],['不可','ng'],UN]},
+match:{l:'値札との一致',d:"値札のCPU・メモリ表記と、BIOS画面に表示される実際のCPU・メモリが合っているか。中古は入れ替わり・表記ミスがあり得るのでBIOS表示を正とする",t:'req',o:[['一致','ok'],['不一致','warn'],UN]},
+fan:{l:'ファン音・温度',d:"起動直後の音と、BIOSの温度表示で大まかに判断する。異音（カラカラ・擦れ音）が大きい、または何もしていないのに温度が異常に高い個体は、冷却まわりの劣化が疑わしい",t:'rec',o:[['問題なし','ok'],['気になる','warn'],UN]},
+usb2:{l:'背面USB 2.0',d:"オーディオインターフェース専用に、背面のUSB 2.0を1つ空けるための確認。古いオーディオ機器はUSB 3.0ポートで認識しないことがあるため、2.0があると安全",t:'req',o:[['あり','ok'],['なし','ng'],UN]},
+midi:{l:'MIDI用に別ポート確保',d:"上のオーディオIF用とは別に、USB-MIDI機器を挿すもう1つのUSBポート（前面でも可）があるか、という確認。オーディオIF側にMIDI端子がある場合は不要",t:'req',o:[['可','ok'],['不可','warn'],UN]},
+touch:{l:'タッチモニター',d:"演奏用のタッチ画面。確保済みか、これから買うか。買う場合はモニター代と給電用充電器を総額に含める",o:[['確保済','info'],['別途調達','info']]}
+};
+var KEYS=Object.keys(F);
+function newC(){var c={name:'',shop:'',price:'',ram16:true,swap:false};KEYS.forEach(function(k){var o=F[k].o;c[k]=(k=='touch'?o[1]:o[o.length-1])[0]});return c}
+function load(){try{localStorage.setItem('_t','1');localStorage.removeItem('_t')}catch(e){LS=false;return}
+try{var s=JSON.parse(localStorage.getItem(K));if(s&&s.c&&s.c.length){D.c=s.c.map(function(x){var n=newC();for(var k in x)n[k]=x[k];return n});D.i=Math.min(s.i||0,D.c.length-1);for(var k in s.p)P[k]=s.p[k]}}catch(e){}}
+function save(){if(!LS)return;try{localStorage.setItem(K,JSON.stringify({c:D.c,i:D.i,p:P}))}catch(e){LS=false;refresh()}}
+function cur(){return D.c[D.i]}
+function st(c,k){var o=F[k].o;for(var i=0;i<o.length;i++)if(o[i][0]==c[k])return o[i][1];return 'unk'}
+function yen(n){return '¥'+String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g,',')}
+function esc(s){return String(s).replace(/[&<>"]/g,function(m){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]})}
+function nm(c,i){return c.name||('候補'+(i+1))}
+function pwMis(c){return (c.case=='SFF'&&c.power=='AC付')||(c.case=='Tiny/Micro/DM'&&c.power=='電源ケーブル付')}
+function needPw(c){return c.case=='SFF'?'電源ケーブル':'ACアダプター'}
+function noPw(c){return c.power=='両方なし'||pwMis(c)}
+function tot(c){var p=+c.price||0,a=[['本体',p]];
+if(c.storage=='SSDなし')a.push(['SSD（目安）',P.ssd]);
+if(pwMis(c)&&c.case=='SFF')a.push(['電源ケーブル（目安）',P.cab]);else if(noPw(c))a.push(['ACアダプター（目安）',P.ac]);
+if(c.video=='DPのみ')a.push(['DP→HDMI変換（目安）',P.conv]);
+var A=a.reduce(function(s,x){return s+x[1]},0),b=[];
+if(c.storage=='HDDあり'&&c.swap)b.push(['SSD換装（目安）',P.ssd]);
+if(c.ram16&&c.mem!='16GB')b.push(['16GB化（目安）',P.ram]);
+if(c.touch=='別途調達'){b.push(['タッチモニター（目安）',P.mon]);b.push(['給電充電器（目安）',P.chg])}
+return{a:a,b:b,A:A,B:A+b.reduce(function(s,x){return s+x[1]},0)}}
+function judge(c){var ng=[],ur=[],uc=[],wn=[],t=tot(c);
+if(c.price==='')ur.push('本体価格');
+KEYS.forEach(function(k){var f=F[k];if(!f.t)return;var s=st(c,k);
+if(s=='ng')ng.push(f.l+'：'+c[k]);
+else if(s=='unk')(f.t=='req'?ur:uc).push(f.l);
+else if(s=='warn')wn.push(f.l+'：'+c[k])});
+if(pwMis(c))wn.push('電源：付属品が筐体と不一致');
+if(P.limit>0&&t.A>P.limit)ng.unshift('予算NG：最低総額'+yen(t.A)+'が上限'+yen(P.limit)+'超');
+var v=ng.length?['購入不可','ng']:ur.length?['保留','hold']:(wn.length||uc.length)?['条件付きOK','cond']:['本命OK','ok'];
+return{v:v,ng:ng,ur:ur,uc:uc,wn:wn,t:t}}
+function rem(c){var r=[];
+if(c.price==='')r.push(['本体価格 未入力','要入力']);
+KEYS.forEach(function(k){var f=F[k];if(!f.t)return;var s=st(c,k);
+if(s=='unk')r.push([f.l+' 未確認',f.t=='req'?'要店頭確認':'推奨項目']);
+else if(s=='warn'){if(k!='power'&&k!='storage')r.push([f.l+'：'+c[k],k=='mem'?'B +'+yen(P.ram)+'／余裕度↑':k=='cpu'?'LLMかUIを軽く前提':k=='match'?'BIOS表示でCPU・メモリを選び直して再判定':k=='midi'?'IFのMIDI端子で代替できるか確認':'要注意'])}
+else if(s=='ng')r.push([f.l+'：'+c[k],'NG'])});
+if(c.video=='DPのみ')r.push(['DP変換要','A +'+yen(P.conv)]);
+if(c.storage=='SSDなし')r.push(['SSD別途','A +'+yen(P.ssd)]);
+if(pwMis(c))r.push(['付属の電源はこの筐体では使えません（'+needPw(c)+'が必要）','A +'+yen(c.case=='SFF'?P.cab:P.ac)]);else if(c.power=='両方なし')r.push(['AC別途','A +'+yen(P.ac)]);
+if(c.storage=='HDDあり')r.push(['SSD換装が無難','B +'+yen(P.ssd)+'目安']);
+if(c.touch=='別途調達')r.push(['タッチモニター別途','B +'+yen(P.mon+P.chg)]);
+return r}
+function margin(c){var o=[],m=c.mem;
+o.push('メモリ：'+(m=='16GB'?'余裕あり':m=='8GB'?'動くが窮屈（スワップ注意）':m=='4GB'?'不足気味（16GB化推奨）':'未確認')+((m=='8GB'||m=='4GB')&&c.ram16?'→16GB化後は余裕あり':''));
+var s=st(c,'cpu'),p=c.cpu;
+if(s=='ok')o.push('CPU：余裕あり');else if(s=='warn')o.push('CPU：LLMかUIを軽くする前提');
+return o}
+function head(){var c=cur(),j=judge(c),u=j.ur.length+j.uc.length,h=document.getElementById('head');
+h.className='v-'+j.v[1];
+h.innerHTML='<div class="big">'+j.v[0]+(u&&j.v[1]!='ng'?' <small>（暫定）</small>':'')+'</div><div class="sub">'+(j.v[1]=='ng'?esc(j.ng[0])+' ｜ ':(j.ur.length?'あと'+j.ur.length+'件で判定可 ｜ ':''))+(pwMis(c)?'⚠電源不一致 ｜ ':'')+'未確認 '+u+'件 ｜ 最低A '+yen(j.t.A)+' ／ 完成B '+yen(j.t.B)+'</div>'}
+function refresh(){head();var c=cur(),j=judge(c),w='';
+if(!LS)w+='<div class="band y">この環境では自動保存できません。比較タブの「テキスト書き出し」で控えを取ってください。</div>';
+if(P.limit>0&&j.t.A<=P.limit&&j.t.B>P.limit)w+='<div class="band">警告：完成総額B '+yen(j.t.B)+' が上限 '+yen(P.limit)+' を超過（最低総額Aは範囲内）</div>';
+var e=document.getElementById('warn');if(e)e.innerHTML=w;
+e=document.getElementById('calc');if(e){var t=j.t;
+e.innerHTML=t.a.map(ln).join('')+'<div class="ln t"><span>最低総額 (A)</span><span>'+yen(t.A)+'</span></div><div class="dim">必須の追加のみ。予算NGはAで判定。未確認項目の費用は含まず。</div>'+
+t.b.map(ln).join('')+'<div class="ln t"><span>完成総額 (B)</span><span>'+yen(t.B)+'</span></div><div class="ln"><b>追加でかかる金額（B−A）</b><b>'+yen(t.B-t.A)+'</b></div>'+
+margin(c).map(function(x){return '<div class="dim">・'+x+'</div>'}).join('')}
+e=document.getElementById('rem');if(e){var r=rem(c);
+e.innerHTML='<h2>残りリスト（未達・未確認・追加費用）</h2>'+(r.length?r.map(function(x){return '<div class="ln"><span>'+esc(x[0])+'</span><span class="tag">'+esc(x[1])+'</span></div>'}).join(''):'<div class="dim">なし</div>')}}
+function ln(x){return '<div class="ln"><span>'+x[0]+'</span><span>'+yen(x[1])+'</span></div>'}
+function seg(k){var f=F[k],c=cur();return '<div class="card"><div class="lab">'+f.l+'</div><div class="pd">'+f.d+'</div><div class="seg">'+f.o.map(function(o,i){var cl=o[1];if(k=='power'&&c[k]==o[0]&&pwMis(c))cl='warn';return '<button class="'+cl+(c[k]==o[0]?' on':'')+'" onclick="setv(\''+k+'\','+i+')">'+o[0]+'</button>'}).join('')+'</div></div>'+(k=='power'&&pwMis(c)?'<div class="band y">⚠ この付属品はこの筐体では使えません。別途 '+needPw(c)+' が必要です</div>':'')}
+function setShop(i){var c=cur();c.shop=c.shop==SHOPS[i]?'':SHOPS[i];keep(render)}
+function shopCard(){var c=cur();return '<div class="card"><div class="lab">店舗</div><div class="pd">回った店ごとに候補を分けて比較できます（判定には影響しません）</div><div class="seg">'+SHOPS.map(function(s,i){return '<button class="info'+(c.shop==s?' on':'')+'" onclick="setShop('+i+')">'+(s=='その他'?'その他（メモ欄に店名）':s)+'</button>'}).join('')+'</div></div>'}
+function setv(k,i){var c=cur(),o=F[k].o,v=o[i][0];if(c[k]==v&&k!='touch'){var u=o[o.length-1];if(u[1]=='unk')v=u[0]}c[k]=v;keep(render)}
+function keep(f){var y=window.scrollY;save();f();window.scrollTo(0,y)}
+function render(){var c=cur(),h='<div id="warn"></div>';
+if(T==0)h+='<h2>STEP1 値札</h2>'+shopCard()+'<div class="card"><div class="lab">型番・メモ</div><input type="text" value="'+esc(c.name)+'" oninput="cur().name=this.value;save();refresh()"></div><div class="card"><div class="lab">本体価格（円）</div><input type="number" inputmode="numeric" value="'+esc(c.price)+'" oninput="cur().price=this.value;save();refresh()"></div>'+['cpu','case','video','power','storage','mem'].map(seg).join('');
+if(T==1)h+='<h2>STEP2 通電・BIOS（店員さんに通電を依頼）</h2>'+['boot','bios','bootchg','match','fan'].map(seg).join('');
+if(T==2){h+='<h2>STEP3 接続・総額</h2>'+['usb2','midi','touch'].map(seg).join('')+
+'<div class="card"><div class="lab">メモリを16GB化する</div><div class="seg"><button class="info'+(c.ram16?' on':'')+'" onclick="cur().ram16=true;keep(render)">する</button><button class="info'+(c.ram16?'':' on')+'" onclick="cur().ram16=false;keep(render)">しない</button></div></div>'+(c.storage=='HDDあり'?'<div class="card"><div class="lab">HDDをSSDに換装する</div><div class="seg"><button class="info'+(c.swap?' on':'')+'" onclick="cur().swap=true;keep(render)">する</button><button class="info'+(c.swap?'':' on')+'" onclick="cur().swap=false;keep(render)">しない</button></div></div>':'')+'<div class="card" id="calc"></div>'+
+'<details class="card"><summary class="lab">単価・総額上限の設定（目安・上書き可）</summary>'+[['ssd','SSD'],['ram','16GB化'],['ac','ACアダプター'],['cab','電源ケーブル'],['conv','DP→HDMI変換'],['mon','タッチモニター'],['chg','給電充電器'],['limit','総額の絶対上限（0で無効）']].map(function(x){return '<div class="set"><span>'+x[1]+'</span><input type="number" inputmode="numeric" value="'+P[x[0]]+'" oninput="P[\''+x[0]+'\']=+this.value||0;save();refresh()"></div>'}).join('')+'</details>'}
+if(T==3){h+='<h2>比較メモ（最大10件）</h2>'+grpHtml()+
+'<button class="btn p" onclick="addC()"'+(D.c.length>=MAXC?' disabled':'')+'>＋ 新しい候補</button>'+
+'<div class="card"><div class="lab">テキスト書き出し</div><textarea id="tx" readonly onfocus="this.select()">'+esc(allTxt())+'</textarea><button class="btn p" onclick="copy(document.getElementById(\'tx\').value)">コピー</button></div>'+
+'<div style="margin-top:40px"><button class="btn d" onclick="delC()">この候補を削除</button><button class="btn d" onclick="resetAll()">全データをリセット</button></div>'}
+h+='<div class="card" id="rem"></div>';
+document.getElementById('main').innerHTML=h;
+document.getElementById('nav').innerHTML=['①値札','②通電・BIOS','③接続・総額','④比較'].map(function(l,i){return '<button class="'+(i==T?'on':'')+'" onclick="T='+i+';render();window.scrollTo(0,0)">'+l+'</button>'}).join('');
+refresh()}
+function cardC(i){var x=D.c[i],j=judge(x);return '<div class="card" style="'+(i==D.i?'border:2px solid var(--ink)':'')+'"><div class="ln"><b>'+esc(nm(x,i))+'</b><span class="chip '+j.v[1]+'">'+j.v[0]+'</span></div><div class="dim">'+(x.shop?esc(x.shop)+' ／ ':'')+esc(x.cpu)+' ／ メモリ '+esc(x.mem)+'</div><div class="ln"><span>最低A '+yen(j.t.A)+'</span><span>完成B '+yen(j.t.B)+'</span></div>'+(i==D.i?'':'<button class="btn" onclick="D.i='+i+';save();T=0;render()">この候補を開く</button>')+'</div>'}
+function grpHtml(){var gs=SHOPS.concat(['']).map(function(s){return{s:s,l:[]}});
+D.c.forEach(function(x,i){var g=gs.filter(function(g){return g.s==(x.shop||'')})[0]||gs[gs.length-1];g.l.push(i)});
+return gs.filter(function(g){return g.l.length}).map(function(g){return '<h2>'+esc(g.s||'店舗未設定')+'（'+g.l.length+'件）</h2>'+g.l.map(cardC).join('')}).join('')}
+function txt(c,i){var j=judge(c),l=['店舗：'+(c.shop||'未設定'),'【アキバ購入判定】'+nm(c,i),'判定：'+j.v[0]+((j.ur.length+j.uc.length)&&j.v[1]!='ng'?'（暫定）':''),
+'CPU '+c.cpu+' ／ メモリ '+c.mem+' ／ 映像 '+c.video,'本体 '+(c.price===''?'未入力':yen(c.price))+' ／ 最低総額A '+yen(j.t.A)+' ／ 完成総額B '+yen(j.t.B)+'（単価は目安）'];
+if(j.ng.length)l.push('NG：'+j.ng.join('、'));
+var u=j.ur.concat(j.uc);if(u.length)l.push('未確認：'+u.join('、'));
+if(j.wn.length)l.push('未達：'+j.wn.join('、'));
+l.push('タッチモニター：'+c.touch);return l.join('\n')}
+function allTxt(){return D.c.map(txt).join('\n\n')}
+function copy(t){if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t).then(function(){toast('コピーしました')},function(){fb(t)});else fb(t)}
+function fb(t){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');toast('コピーしました')}catch(e){toast('テキスト欄を長押ししてコピー')}a.remove()}
+function toast(s){var e=document.getElementById('toast');e.textContent=s;e.style.display='block';setTimeout(function(){e.style.display='none'},1800)}
+function addC(){if(D.c.length>=MAXC)return;D.c.push(newC());D.i=D.c.length-1;save();T=0;render();window.scrollTo(0,0)}
+function delC(){if(!confirm('この候補を削除しますか？'))return;D.c.splice(D.i,1);if(!D.c.length)D.c.push(newC());D.i=0;save();render()}
+function resetAll(){if(!confirm('全候補と設定をリセットします。よろしいですか？'))return;D.c=[newC()];D.i=0;P=JSON.parse(JSON.stringify(P0));save();T=0;render()}
+load();if(!D.c.length)D.c.push(newC());render();
+</script></body></html>
